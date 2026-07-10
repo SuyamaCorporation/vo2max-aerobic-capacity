@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VO2max 有酸素能力推定ツール</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0f172a; color: #e2e8f0; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; }
+  .input-field {
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    color: #e2e8f0;
+    padding: 8px 12px;
+    width: 100%;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-field:focus { border-color: #38bdf8; }
+  select.input-field option { background: #1e293b; }
+  .btn-primary {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 24px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: opacity 0.2s;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-secondary {
+    background: #334155;
+    color: #e2e8f0;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: background 0.2s;
+  }
+  .btn-secondary:hover { background: #475569; }
+  .gauge-bar {
+    height: 20px;
+    border-radius: 10px;
+    background: #0f172a;
+    overflow: hidden;
+    position: relative;
+  }
+  .gauge-fill {
+    height: 100%;
+    border-radius: 10px;
+    transition: width 0.6s ease;
+  }
+  .category-badge {
+    display: inline-block;
+    padding: 4px 14px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+  }
+  .tab-btn { cursor: pointer; padding: 8px 20px; border-radius: 8px; font-weight: 500; transition: all 0.2s; }
+  .tab-btn.active { background: #0ea5e9; color: white; }
+  .tab-btn:not(.active) { color: #94a3b8; }
+  .tab-btn:not(.active):hover { background: #334155; color: #e2e8f0; }
+  .chart-bar-wrap { display: flex; align-items: flex-end; gap: 8px; height: 160px; }
+  .chart-bar { flex: 1; border-radius: 6px 6px 0 0; transition: height 0.5s ease; position: relative; min-width: 36px; }
+  .chart-label { text-align: center; font-size: 0.65rem; color: #94a3b8; margin-top: 4px; }
+  .history-row { border-bottom: 1px solid #334155; }
+  .history-row:last-child { border-bottom: none; }
+</style>
+</head>
+<body class="min-h-screen p-4">
+
+<div class="max-w-3xl mx-auto">
+  <!-- Header -->
+  <div class="text-center mb-6">
+    <h1 class="text-3xl font-bold text-sky-400 mb-1">VO2max 有酸素能力推定ツール</h1>
+    <p class="text-slate-400 text-sm">Rockport歩行テスト / Cooperランニングテストで最大酸素摂取量を推定</p>
+  </div>
+
+  <!-- Tab switcher -->
+  <div class="card p-4 mb-4">
+    <div class="flex gap-2 mb-4">
+      <button class="tab-btn active" onclick="switchTab('rockport')">🚶 Rockport歩行テスト</button>
+      <button class="tab-btn" onclick="switchTab('cooper')">🏃 Cooper 12分間走</button>
+    </div>
+
+    <!-- Rockport Tab -->
+    <div id="tab-rockport">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">年齢 (歳)</label>
+          <input type="number" id="age" class="input-field" min="10" max="90" value="35" placeholder="35">
+        </div>
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">体重 (kg)</label>
+          <input type="number" id="weight" class="input-field" min="30" max="200" step="0.1" value="65" placeholder="65">
+        </div>
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">性別</label>
+          <select id="gender" class="input-field">
+            <option value="M">男性</option>
+            <option value="F">女性</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">1.6km歩行タイム</label>
+          <div class="flex gap-2">
+            <input type="number" id="walk-min" class="input-field" min="0" max="30" value="15" placeholder="分">
+            <span class="text-slate-400 flex items-center px-1">分</span>
+            <input type="number" id="walk-sec" class="input-field" min="0" max="59" value="0" placeholder="秒">
+            <span class="text-slate-400 flex items-center px-1">秒</span>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">歩行終了直後の心拍数 (bpm)</label>
+          <input type="number" id="hr" class="input-field" min="60" max="220" value="120" placeholder="120">
+        </div>
+      </div>
+      <button class="btn-primary mt-4 w-full" onclick="calculateRockport()">VO2max を推定する</button>
+    </div>
+
+    <!-- Cooper Tab -->
+    <div id="tab-cooper" class="hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">年齢 (歳)</label>
+          <input type="number" id="c-age" class="input-field" min="10" max="90" value="35">
+        </div>
+        <div>
+          <label class="block text-sm text-slate-400 mb-1">性別</label>
+          <select id="c-gender" class="input-field">
+            <option value="M">男性</option>
+            <option value="F">女性</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-sm text-slate-400 mb-1">12分間の走行距離 (m)</label>
+          <input type="number" id="c-distance" class="input-field" min="500" max="5000" step="10" value="2400" placeholder="例: 2400">
+          <p class="text-xs text-slate-500 mt-1">Cooper公式: VO2max = (距離m - 504.9) / 44.73</p>
+        </div>
+      </div>
+      <button class="btn-primary mt-4 w-full" onclick="calculateCooper()">VO2max を推定する</button>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div id="result-section" class="hidden">
+    <div class="card p-5 mb-4">
+      <div class="flex flex-col sm:flex-row items-center gap-6">
+        <div class="text-center">
+          <div class="text-6xl font-black text-sky-400" id="vo2-value">--</div>
+          <div class="text-slate-400 text-sm mt-1">mL/kg/min</div>
+          <div class="text-slate-400 text-xs">VO2max</div>
+        </div>
+        <div class="flex-1 w-full">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-slate-300 font-semibold">フィットネス評価</span>
+            <span id="category-badge" class="category-badge"></span>
+          </div>
+          <div class="gauge-bar mb-3">
+            <div id="gauge-fill" class="gauge-fill" style="width:0%"></div>
+          </div>
+          <div class="flex justify-between text-xs text-slate-500">
+            <span>Poor</span><span>Fair</span><span>Good</span><span>Excellent</span><span>Superior</span>
+          </div>
+          <div id="vo2-description" class="text-slate-400 text-sm mt-3"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Comparison Chart -->
+    <div class="card p-5 mb-4">
+      <h2 class="text-lg font-semibold text-slate-200 mb-4">年齢層別 VO2max 比較</h2>
+      <div class="chart-bar-wrap" id="comparison-chart"></div>
+      <div class="flex text-xs text-slate-500 mt-2 gap-4 justify-center">
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded" style="background:#38bdf8"></span> あなた</span>
+        <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded" style="background:#475569"></span> 年齢層平均</span>
+      </div>
+    </div>
+
+    <!-- Health Tips -->
+    <div class="card p-5 mb-4">
+      <h2 class="text-lg font-semibold text-slate-200 mb-3">💡 改善アドバイス</h2>
+      <ul id="health-tips" class="space-y-2 text-sm text-slate-300"></ul>
+    </div>
+
+    <!-- Save -->
+    <button class="btn-secondary w-full mb-4" onclick="saveHistory()">📊 この結果を保存する</button>
+  </div>
+
+  <!-- History -->
+  <div class="card p-5" id="history-section">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-lg font-semibold text-slate-200">📅 テスト履歴</h2>
+      <button class="btn-secondary text-xs py-1 px-3" onclick="clearHistory()">クリア</button>
+    </div>
+    <div id="history-list">
+      <p class="text-slate-500 text-sm text-center py-4">まだテスト履歴がありません</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// VO2max categories [Poor, Fair, Good, Excellent, Superior] by age and sex
+// male thresholds: below X = poor, X-Y=fair, Y-Z=good, Z-W=excellent, above W=superior
+const VO2_NORMS = {
+  M: [
+    { ageMin: 20, ageMax: 29, poor: 33, fair: 37, good: 43, excellent: 52 },
+    { ageMin: 30, ageMax: 39, poor: 31, fair: 35, good: 41, excellent: 49 },
+    { ageMin: 40, ageMax: 49, poor: 28, fair: 33, good: 38, excellent: 46 },
+    { ageMin: 50, ageMax: 59, poor: 25, fair: 31, good: 35, excellent: 42 },
+    { ageMin: 60, ageMax: 69, poor: 22, fair: 27, good: 31, excellent: 38 },
+    { ageMin: 70, ageMax: 99, poor: 19, fair: 24, good: 28, excellent: 35 },
+  ],
+  F: [
+    { ageMin: 20, ageMax: 29, poor: 27, fair: 31, good: 36, excellent: 44 },
+    { ageMin: 30, ageMax: 39, poor: 25, fair: 29, good: 34, excellent: 41 },
+    { ageMin: 40, ageMax: 49, poor: 23, fair: 27, good: 32, excellent: 38 },
+    { ageMin: 50, ageMax: 59, poor: 20, fair: 24, good: 29, excellent: 35 },
+    { ageMin: 60, ageMax: 69, poor: 18, fair: 22, good: 26, excellent: 32 },
+    { ageMin: 70, ageMax: 99, poor: 15, fair: 19, good: 23, excellent: 28 },
+  ]
+};
+
+// Age group averages for comparison chart (mL/kg/min)
+const AGE_AVERAGES = {
+  M: { '20-29': 42, '30-39': 38, '40-49': 35, '50-59': 31, '60-69': 27 },
+  F: { '20-29': 36, '30-39': 32, '40-49': 29, '50-59': 25, '60-69': 22 }
+};
+
+const TIPS = {
+  Poor: [
+    '週3回以上、20〜30分の有酸素運動（ウォーキング、軽いジョギング）から始めましょう',
+    '心拍数を最大心拍数の50〜65%に保つ低強度運動が効果的です',
+    '階段を使う・少し遠い駐車場を選ぶなど日常の活動量を増やしましょう',
+    '医師と相談の上、安全な運動プログラムを設計することをお勧めします'
+  ],
+  Fair: [
+    '週3〜4回、30〜40分の有酸素運動を継続しましょう',
+    'インターバルトレーニングを取り入れると心肺機能向上に効果的です',
+    'サイクリングや水泳など関節への負担が少ない運動もおすすめです',
+    '食事と睡眠の質を高めることで運動効果が高まります'
+  ],
+  Good: [
+    '現在のトレーニングを維持しながら強度を少しずつ上げていきましょう',
+    '週1〜2回の高強度インターバルトレーニング（HIIT）が効果的です',
+    'テンポ走（乳酸閾値近くの強度）を取り入れると有酸素能力が向上します',
+    '十分な回復時間を確保し、オーバートレーニングに注意しましょう'
+  ],
+  Excellent: [
+    '優れた有酸素能力を維持するため、トレーニングの多様性を確保しましょう',
+    'レース・大会への参加でモチベーション維持と能力向上が期待できます',
+    '月間走行距離や運動量を追跡して、計画的なトレーニングを続けましょう',
+    '栄養管理（特に鉄分・ビタミンD）がパフォーマンス維持に重要です'
+  ],
+  Superior: [
+    '非常に高い有酸素能力を持っています。競技レベルのトレーニングを続けましょう',
+    'ピリオダイゼーション（周期的トレーニング計画）で更なる向上を目指せます',
+    '年齢とともにVO2maxは低下するため、定期的な測定で変化を追跡しましょう',
+    'コーチや専門家との連携でパフォーマンスを最適化できます'
+  ]
+};
+
+let currentResult = null;
+let activeTab = 'rockport';
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', (i === 0 && tab === 'rockport') || (i === 1 && tab === 'cooper'));
+  });
+  document.getElementById('tab-rockport').classList.toggle('hidden', tab !== 'rockport');
+  document.getElementById('tab-cooper').classList.toggle('hidden', tab !== 'cooper');
+}
+
+function getCategory(vo2, age, gender) {
+  const norms = VO2_NORMS[gender];
+  const norm = norms.find(n => age >= n.ageMin && age <= n.ageMax) || norms[norms.length - 1];
+  if (vo2 < norm.poor) return 'Poor';
+  if (vo2 < norm.fair) return 'Fair';
+  if (vo2 < norm.good) return 'Good';
+  if (vo2 < norm.excellent) return 'Excellent';
+  return 'Superior';
+}
+
+function getCategoryGaugePercent(vo2, age, gender) {
+  const norms = VO2_NORMS[gender];
+  const norm = norms.find(n => age >= n.ageMin && age <= n.ageMax) || norms[norms.length - 1];
+  const max = norm.excellent + 15;
+  const min = Math.max(0, norm.poor - 10);
+  return Math.min(100, Math.max(0, ((vo2 - min) / (max - min)) * 100));
+}
+
+const CATEGORY_COLORS = {
+  Poor: { bg: '#ef4444', badge: 'background:#ef4444;color:white', label: '低い' },
+  Fair: { bg: '#f97316', badge: 'background:#f97316;color:white', label: '普通以下' },
+  Good: { bg: '#eab308', badge: 'background:#eab308;color:#1e293b', label: '普通' },
+  Excellent: { bg: '#22c55e', badge: 'background:#22c55e;color:white', label: '優秀' },
+  Superior: { bg: '#38bdf8', badge: 'background:#0ea5e9;color:white', label: '非常に優秀' }
+};
+
+function showResult(vo2, age, gender, method) {
+  vo2 = Math.round(vo2 * 10) / 10;
+  const cat = getCategory(vo2, age, gender);
+  const pct = getCategoryGaugePercent(vo2, age, gender);
+  const catInfo = CATEGORY_COLORS[cat];
+
+  document.getElementById('vo2-value').textContent = vo2;
+  document.getElementById('vo2-description').textContent =
+    `あなたのVO2maxは ${vo2} mL/kg/min — 評価: ${catInfo.label}`;
+
+  const badge = document.getElementById('category-badge');
+  badge.textContent = cat;
+  badge.setAttribute('style', catInfo.badge);
+
+  document.getElementById('gauge-fill').style.width = pct + '%';
+  document.getElementById('gauge-fill').style.background = catInfo.bg;
+
+  // Comparison chart
+  buildChart(vo2, age, gender);
+
+  // Tips
+  const tipsList = document.getElementById('health-tips');
+  tipsList.innerHTML = (TIPS[cat] || []).map(t => `<li class="flex gap-2"><span class="text-sky-400">▶</span> ${t}</li>`).join('');
+
+  document.getElementById('result-section').classList.remove('hidden');
+  currentResult = { vo2, age, gender, method, category: cat, date: new Date().toISOString() };
+}
+
+function buildChart(userVo2, age, gender) {
+  const ageGroup = age < 30 ? '20-29' : age < 40 ? '30-39' : age < 50 ? '40-49' : age < 60 ? '50-59' : '60-69';
+  const avgs = AGE_AVERAGES[gender];
+  const maxVal = Math.max(userVo2, ...Object.values(avgs)) * 1.15;
+
+  const chart = document.getElementById('comparison-chart');
+  chart.innerHTML = '';
+
+  const groups = Object.keys(avgs);
+  groups.forEach(grp => {
+    const avg = avgs[grp];
+    const isUser = grp === ageGroup;
+    const heightPct = (avg / maxVal) * 100;
+    const userH = isUser ? (userVo2 / maxVal) * 100 : null;
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;flex:1;';
+
+    if (isUser) {
+      // Show both bars side by side
+      const barRow = document.createElement('div');
+      barRow.style.cssText = 'display:flex;gap:3px;align-items:flex-end;width:100%;justify-content:center;height:160px;';
+
+      // User bar
+      const uBar = document.createElement('div');
+      uBar.style.cssText = `width:14px;border-radius:4px 4px 0 0;background:#38bdf8;height:${userH}%;align-self:flex-end;`;
+      uBar.title = `あなた: ${userVo2}`;
+
+      // Avg bar
+      const aBar = document.createElement('div');
+      aBar.style.cssText = `width:14px;border-radius:4px 4px 0 0;background:#475569;height:${heightPct}%;align-self:flex-end;`;
+      aBar.title = `平均: ${avg}`;
+
+      barRow.appendChild(uBar);
+      barRow.appendChild(aBar);
+      wrap.appendChild(barRow);
+    } else {
+      const barCont = document.createElement('div');
+      barCont.style.cssText = 'display:flex;align-items:flex-end;height:160px;width:100%;justify-content:center;';
+      const aBar = document.createElement('div');
+      aBar.style.cssText = `width:24px;border-radius:4px 4px 0 0;background:#475569;height:${heightPct}%;`;
+      aBar.title = `${grp} 平均: ${avg}`;
+      barCont.appendChild(aBar);
+      wrap.appendChild(barCont);
+    }
+
+    const lbl = document.createElement('div');
+    lbl.className = 'chart-label';
+    lbl.textContent = grp + (isUser ? '★' : '');
+    if (isUser) lbl.style.color = '#38bdf8';
+    wrap.appendChild(lbl);
+
+    chart.appendChild(wrap);
+  });
+}
+
+function calculateRockport() {
+  const age = parseFloat(document.getElementById('age').value);
+  const weight = parseFloat(document.getElementById('weight').value);
+  const gender = document.getElementById('gender').value;
+  const walkMin = parseFloat(document.getElementById('walk-min').value) || 0;
+  const walkSec = parseFloat(document.getElementById('walk-sec').value) || 0;
+  const hr = parseFloat(document.getElementById('hr').value);
+
+  if (!age || !weight || !hr) { alert('全項目を入力してください'); return; }
+
+  const weightLbs = weight * 2.20462;
+  const timeMins = walkMin + (walkSec / 60);
+  const genderNum = gender === 'M' ? 1 : 0;
+
+  const vo2 = 132.853 - 0.0769 * weightLbs - 0.3877 * age + 6.315 * genderNum - 3.2649 * timeMins - 0.1565 * hr;
+  showResult(vo2, age, gender, 'Rockport');
+}
+
+function calculateCooper() {
+  const age = parseFloat(document.getElementById('c-age').value);
+  const gender = document.getElementById('c-gender').value;
+  const distance = parseFloat(document.getElementById('c-distance').value);
+
+  if (!age || !distance) { alert('全項目を入力してください'); return; }
+  const vo2 = (distance - 504.9) / 44.73;
+  showResult(vo2, age, gender, 'Cooper');
+}
+
+function saveHistory() {
+  if (!currentResult) return;
+  const history = JSON.parse(localStorage.getItem('vo2max-history') || '[]');
+  history.unshift(currentResult);
+  if (history.length > 20) history.pop();
+  localStorage.setItem('vo2max-history', JSON.stringify(history));
+  renderHistory();
+  alert('結果を保存しました！');
+}
+
+function renderHistory() {
+  const history = JSON.parse(localStorage.getItem('vo2max-history') || '[]');
+  const list = document.getElementById('history-list');
+  if (history.length === 0) {
+    list.innerHTML = '<p class="text-slate-500 text-sm text-center py-4">まだテスト履歴がありません</p>';
+    return;
+  }
+  list.innerHTML = history.map((r, i) => {
+    const d = new Date(r.date);
+    const dateStr = d.toLocaleDateString('ja-JP') + ' ' + d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    const cat = CATEGORY_COLORS[r.category];
+    return `<div class="history-row py-2 flex items-center gap-3">
+      <div class="text-slate-500 text-xs w-28 shrink-0">${dateStr}</div>
+      <div class="font-bold text-sky-400 text-lg">${r.vo2}</div>
+      <div class="text-slate-400 text-xs">mL/kg/min</div>
+      <span class="category-badge text-xs" style="${cat.badge}">${r.category}</span>
+      <span class="text-slate-500 text-xs ml-auto">${r.method} | ${r.gender === 'M' ? '男性' : '女性'} ${r.age}歳</span>
+    </div>`;
+  }).join('');
+}
+
+function clearHistory() {
+  if (confirm('履歴を全て削除しますか？')) {
+    localStorage.removeItem('vo2max-history');
+    renderHistory();
+  }
+}
+
+renderHistory();
+</script>
+</body>
+</html>
